@@ -2,9 +2,10 @@
 
 **Store a secret once. Refer to it by name. Inject it only into the process that needs it.**
 
-AgentSecrets is a small command-line tool for Windows and macOS, for developers who work with
+AgentSecrets is a small command-line tool for Windows, macOS and Linux, for developers who work with
 coding agents such as **OpenAI Codex** and **Claude Code**. Your API keys live in Windows
-Credential Manager or the macOS Keychain; agents and scripts only ever see their *names*.
+Credential Manager, the macOS Keychain or, on Linux, an encrypted file store; agents and scripts
+only ever see their *names*.
 
 ```shell
 agent-secrets set openai                                           # once per machine (hidden prompt)
@@ -82,7 +83,11 @@ remember. AgentSecrets replaces all of that with one rule:
 - **Storage** – on Windows, secrets are *Generic Credentials* in Windows Credential Manager,
   named `AgentSecrets/<name>` and encrypted by Windows for your user account. On macOS, they are
   generic passwords in your login keychain (service `AgentSecrets`, account `<name>`, shown in
-  Keychain Access as `AgentSecrets/<name>`). Nothing is written to plaintext files.
+  Keychain Access as `AgentSecrets/<name>`). On Linux, where servers have no desktop keyring,
+  each secret is a file `~/.local/share/agent-secrets/secrets/<name>.secret`, sealed with
+  AES-256-GCM under a random key in `~/.config/agent-secrets/store.key`; the folders are 0700 and
+  the files 0600, and the tool refuses to work if they are open to other users or are symbolic
+  links. Nothing is written to plaintext files.
 - **Injection** – `agent-secrets run` reads the secrets it needs, starts your command as a
   child process, and places the values **only in that child's environment block**. Your shell,
   your user environment and the agent's session are never modified.
@@ -219,7 +224,7 @@ Things worth knowing:
   `Get-Clipboard | agent-secrets set openai --stdin` on Windows, `pbpaste | agent-secrets set openai --stdin` on macOS).
 - On Windows the maximum length is 1280 characters (a Credential Manager limit).
 
-### Move secrets to another machine (Windows or macOS)
+### Move secrets to another machine (Windows, macOS or Linux)
 
 On the source machine, run this **yourself in an interactive terminal**:
 
@@ -228,7 +233,13 @@ agent-secrets export keys.agentsecrets-backup
 ```
 
 Enter a long, unique backup passphrase twice at the hidden prompts. The file includes **all
-AgentSecrets aliases and values**, encrypted together. Existing files are never overwritten;
+AgentSecrets aliases and values**, encrypted together. To move only some of them, name them:
+
+```shell
+agent-secrets export server-keys.agentsecrets-backup --only openai,github
+```
+
+Every name after `--only` must exist, or nothing is exported. Existing files are never overwritten;
 choose a new filename for each backup. The original credentials remain in the source machine's
 credential store. macOS may ask for permission to read the keychain items.
 
@@ -239,8 +250,9 @@ these commands, and run:
 agent-secrets import keys.agentsecrets-backup
 ```
 
-Enter the same passphrase at the hidden prompt. This works in either direction between Windows
-and macOS: imported secrets go into the destination user's Credential Manager or Keychain.
+Enter the same passphrase at the hidden prompt. This works in any direction between Windows,
+macOS and Linux: imported secrets go into the destination user's Credential Manager, Keychain or
+Linux file store.
 An incorrect password, a modified file, an invalid entry or an existing alias stops the import
 before any credentials are written. To deliberately replace existing aliases:
 
@@ -474,7 +486,8 @@ What it gives you:
 
 - Secrets are not in repositories, `.env` files, prompts, agent transcripts, shell history or
   persistent environment variables.
-- One copy per machine, encrypted at rest by the operating system; rotate in one place.
+- One copy per machine, encrypted at rest; rotate in one place. On Windows and macOS the
+  operating system holds the key. On Linux the key is a file only your user can read (see below).
 - The tool never prints a secret: not in output, errors, diagnostics or logs. `exists`, `list`,
   `status` and `doctor` do not even read the values.
 - Text that is rejected as a name is never echoed back, in case a key was pasted in the wrong place.
@@ -486,6 +499,10 @@ What it cannot do:
 - **Same-user malware.** On Windows, any program running as you can ask Credential Manager for
   your credentials, exactly like AgentSecrets does. On macOS it would have to get past the
   Keychain dialog — or simply run `agent-secrets run` itself.
+- **Linux: the key is a file, not an OS secret.** Any process running as you, or as root, can read
+  `~/.config/agent-secrets/store.key` and decrypt the values, and so can anyone holding a copy of
+  both folders. The encryption keeps values out of plaintext files that searches, tools and backups
+  of the data folder would otherwise see. Exclude both folders from backups you share.
 - **A child process that misbehaves.** The command you run receives the real key. If it prints
   its environment, logs the key or sends it somewhere, AgentSecrets cannot stop it. Only run
   code you trust — and remember a `.agentsecrets.json` in an untrusted repository decides
@@ -579,7 +596,7 @@ agent-secrets set <name> [--force] [--stdin]     Store a secret (prompted, never
 agent-secrets list                               List secret names
 agent-secrets exists <name> [--quiet]            Exit 0 if it exists, 1 if not
 agent-secrets remove <name> [--yes]              Delete a secret
-agent-secrets export <file>                     Export all secrets to a password-encrypted backup
+agent-secrets export <file> [--only a,b]        Export secrets (all, or those named) to a password-encrypted backup
 agent-secrets import <file> [--force]            Restore a backup; --force replaces existing aliases
 agent-secrets run [--env NAME=secret]... [--manifest <path> | --no-manifest] -- <command> [args...]
 agent-secrets status                             Does this project have the secrets it needs?

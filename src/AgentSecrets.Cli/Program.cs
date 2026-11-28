@@ -10,9 +10,13 @@ else if (OperatingSystem.IsMacOS())
 {
     store = new MacKeychainStore();
 }
+else if (OperatingSystem.IsLinux())
+{
+    store = new LinuxFileStore();
+}
 else
 {
-    Console.Error.WriteLine("agent-secrets: this version supports Windows (Credential Manager) and macOS (Keychain) only.");
+    Console.Error.WriteLine("agent-secrets: this version supports Windows (Credential Manager), macOS (Keychain) and Linux (an encrypted file store) only.");
     return ExitCodes.Error;
 }
 

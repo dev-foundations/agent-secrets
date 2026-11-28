@@ -12,7 +12,7 @@ public static class CliApp
           agent-secrets list                              List secret names (never values)
           agent-secrets exists <name> [--quiet]           Exit code 0 if the secret exists, 1 if not
           agent-secrets remove <name> [--yes]             Delete a secret
-          agent-secrets export <file>                    Export all secrets to a password-encrypted file
+          agent-secrets export <file> [--only a,b]       Export secrets (all, or those named) to a password-encrypted file
           agent-secrets import <file> [--force]           Import an encrypted backup (prompted password)
           agent-secrets run [options] -- <command> [args] Run a command with secrets in its environment
           agent-secrets status                            Check the current project's required secrets

@@ -176,6 +176,51 @@ public class BackupCommandsTests
         Assert.DoesNotContain(backendDetail, cli.AllOutput);
     }
 
+    [Fact]
+    public void Export_only_writes_the_named_secrets()
+    {
+        using var source = new CliHarness();
+        using var destination = new CliHarness();
+        string wanted = Fake.Secret();
+        string leftBehind = Fake.Secret();
+        source.Store.Set("youtube", wanted);
+        source.Store.Set("voice", Fake.Secret());
+        source.Store.Set("unrelated", leftBehind);
+        string file = Path.Combine(source.WorkingDirectory, "subset.agentsecrets-backup");
+
+        Assert.Equal(0, Interactive(source, "export", file, "--only", "YouTube, voice"));
+        Assert.Equal(0, Interactive(destination, "import", file));
+        Assert.Equal(new[] { "voice", "youtube" }, destination.Store.List());
+        Assert.Equal(wanted, destination.Store.Get("youtube"));
+        Assert.Contains("Exported 2 secret(s)", source.AllOutput);
+        Assert.Equal(new[] { "voice", "youtube" }, EncryptedBackup.Decrypt(File.ReadAllBytes(file), Password).Keys.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(leftBehind, source.AllOutput + destination.AllOutput);
+    }
+
+    [Fact]
+    public void Export_only_refuses_a_missing_name_before_writing_anything()
+    {
+        using var cli = new CliHarness();
+        cli.Store.Set("openai", Fake.Secret());
+        string file = Path.Combine(cli.WorkingDirectory, "backup.agentsecrets-backup");
+
+        Assert.Equal(1, Interactive(cli, "export", file, "--only", "openai,typo"));
+        Assert.Contains("'typo' does not exist", cli.AllOutput);
+        Assert.False(File.Exists(file));
+        Assert.Equal(0, cli.Store.GetCalls);
+    }
+
+    [Fact]
+    public void Export_only_rejects_an_invalid_name_without_echoing_it()
+    {
+        using var cli = new CliHarness();
+        string pasted = Fake.Secret() + "/not a name";
+
+        Assert.Equal(2, Interactive(cli, "export", "backup", "--only", pasted));
+        Assert.DoesNotContain(pasted, cli.AllOutput);
+        Assert.Equal(2, Interactive(cli, "import", "backup", "--only", "openai"));
+    }
+
     private static int Interactive(CliHarness cli, params string[] args) =>
         cli.Run(args, stdin: null, typedSecret: Password);
 

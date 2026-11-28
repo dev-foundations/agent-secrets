@@ -6,7 +6,8 @@ description: Use whenever a task needs an API key, token or other credential (Op
 # AgentSecrets
 
 The user's credentials are stored once per machine in the operating system's credential store
-(Windows Credential Manager or the macOS Keychain) under short names ("aliases") such as
+(Windows Credential Manager, the macOS Keychain, or on Linux an encrypted file store readable only
+by the user) under short names ("aliases") such as
 `openai` or `elevenlabs`. The `agent-secrets` CLI injects them as environment variables into
 **one child process** and nowhere else. You work with alias *names* only. You never need, see
 or handle a secret *value*.
@@ -93,7 +94,7 @@ or handle a secret *value*.
   placeholders only.
 - Scripts that are not executables need their interpreter: `-- python x.py`,
   `-- node x.js`, `-- pwsh -File x.ps1`. For shell built-ins or pipelines use
-  `-- cmd /c "..."` or `-- pwsh -Command "..."` on Windows, `-- sh -c '...'` on macOS.
+  `-- cmd /c "..."` or `-- pwsh -Command "..."` on Windows, `-- sh -c '...'` on macOS and Linux.
   On macOS, executable scripts with a `#!` line run directly, and Python is usually `python3`.
 - The secret exists only in the child process. A later command in your shell will not have
   it; wrap every command that needs it in `agent-secrets run`.
@@ -104,6 +105,11 @@ or handle a secret *value*.
   restart you (it can change their PATH, so do not run it yourself):
   Windows (PowerShell): `irm https://github.com/dev-foundations/agent-secrets/releases/latest/download/install.ps1 | iex`
   macOS: `curl -fsSL https://github.com/dev-foundations/agent-secrets/releases/latest/download/install.sh | sh`
+  Linux: the same `install.sh` once a Linux release exists; until then, the user installs the binary they built.
   `agent-secrets doctor` diagnoses setup. Source: https://github.com/dev-foundations/agent-secrets
+- On Linux the values live in `~/.local/share/agent-secrets/secrets/` and the key in
+  `~/.config/agent-secrets/store.key`. Never read, copy, list the contents of or back up those
+  folders, and never change their permissions; if `agent-secrets` reports a permission problem,
+  tell the user.
 - If you ever do see a secret value (for example a program printed it), do not repeat it;
   tell the user so they can rotate the key.
