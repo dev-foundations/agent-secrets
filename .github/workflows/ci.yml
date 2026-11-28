@@ -75,3 +75,30 @@ jobs:
           if [ "$status" -ne 2 ]; then echo "expected 'get' to be refused (exit 2), got $status"; exit 1; fi
           "$prefix/share/agent-secrets/uninstall.sh" --prefix "$prefix" --keep-skills --yes
           if [ -e "$prefix/bin/agent-secrets" ] || [ -e "$prefix/share/agent-secrets" ]; then echo "uninstall left files behind"; exit 1; fi
+
+  build-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test AgentSecrets.slnx --configuration Release
+
+      - name: Publish (linux-x64) and smoke test with a throwaway home
+        run: |
+          dotnet publish src/AgentSecrets.Cli/AgentSecrets.Cli.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:PublishTrimmed=true -p:DebugType=none -o "$RUNNER_TEMP/publish" --nologo
+          exe="$RUNNER_TEMP/publish/agent-secrets"
+          home="$(mktemp -d)"
+          "$exe" --version
+          printf 'FAKE-CI-VALUE' | env -i HOME="$home" PATH=/usr/bin:/bin "$exe" set ci-demo --stdin
+          env -i HOME="$home" PATH=/usr/bin:/bin "$exe" exists ci-demo --quiet
+          env -i HOME="$home" PATH=/usr/bin:/bin "$exe" run --env DEMO=ci-demo -- sh -c '[ "$DEMO" = FAKE-CI-VALUE ]'
+          if grep -rq FAKE-CI-VALUE "$home"; then echo "plaintext value found on disk"; exit 1; fi
+          status=0
+          "$exe" get anything 2>/dev/null || status=$?
+          if [ "$status" -ne 2 ]; then echo "expected 'get' to be refused (exit 2), got $status"; exit 1; fi

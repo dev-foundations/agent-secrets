@@ -120,6 +120,17 @@ public static class DiagnosticsCommand
             report.Info("The login keychain is locked. 'run' asks macOS to unlock it; without a desktop session (SSH), " +
                         "unlock it first with: security unlock-keychain");
         }
+
+        if (OperatingSystem.IsLinux() && store is LinuxFileStore files)
+        {
+            foreach (string problem in files.PermissionProblems())
+            {
+                report.Problem(problem);
+            }
+
+            report.Info($"Encrypted values: {files.SecretsDirectory}; key: {files.KeyPath}. On Linux the operating system " +
+                        "does not hold the key: your user and root can decrypt them. Keep both out of backups you share.");
+        }
     }
 
     private static void CheckProject(Report report, CliContext context)

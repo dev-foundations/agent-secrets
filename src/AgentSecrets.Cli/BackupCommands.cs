@@ -4,7 +4,7 @@ public static class BackupCommands
 {
     public static int Export(string[] args, CliContext context)
     {
-        string path = ParsePath(args, context, importing: false, out _);
+        string path = ParsePath(args, context, importing: false, out _, out IReadOnlyList<string>? only);
         RequireTerminal(context, "export");
         if (File.Exists(path) || Directory.Exists(path))
         {
@@ -12,6 +12,20 @@ public static class BackupCommands
         }
 
         IReadOnlyList<string> names = context.Store.List();
+        if (only is not null)
+        {
+            // Every requested name must exist: a typo must not silently leave a secret behind.
+            foreach (string name in only)
+            {
+                if (!names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new BackupException($"Secret '{name}' does not exist. Nothing was exported.");
+                }
+            }
+
+            names = only;
+        }
+
         if (names.Count == 0)
         {
             throw new BackupException("There are no secrets to export.");
@@ -48,7 +62,7 @@ public static class BackupCommands
 
     public static int Import(string[] args, CliContext context)
     {
-        string path = ParsePath(args, context, importing: true, out bool force);
+        string path = ParsePath(args, context, importing: true, out bool force, out _);
         RequireTerminal(context, "import");
         byte[] archive;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -106,16 +120,44 @@ public static class BackupCommands
         return ExitCodes.Success;
     }
 
-    private static string ParsePath(string[] args, CliContext context, bool importing, out bool force)
+    private static string ParsePath(string[] args, CliContext context, bool importing, out bool force, out IReadOnlyList<string>? only)
     {
         string command = importing ? "import" : "export";
+        string usage = $"Usage: agent-secrets {command} <file>" + (importing ? " [--force]" : " [--only name1,name2]");
         force = false;
+        only = null;
         string? path = null;
-        foreach (string arg in args)
+        for (int i = 0; i < args.Length; i++)
         {
+            string arg = args[i];
             if (importing && arg == "--force")
             {
                 force = true;
+            }
+            else if (!importing && arg == "--only" && only is null && i + 1 < args.Length)
+            {
+                var names = new List<string>();
+                foreach (string part in args[++i].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (!SecretName.IsValid(part))
+                    {
+                        // The rejected text is not echoed: it could be a secret pasted in the wrong place.
+                        throw new UsageException($"Invalid secret name after --only. {SecretName.Rules}");
+                    }
+
+                    string name = part.ToLowerInvariant();
+                    if (!names.Contains(name, StringComparer.Ordinal))
+                    {
+                        names.Add(name);
+                    }
+                }
+
+                if (names.Count == 0)
+                {
+                    throw new UsageException(usage);
+                }
+
+                only = names;
             }
             else if (!arg.StartsWith('-') && path is null)
             {
@@ -124,13 +166,13 @@ public static class BackupCommands
             else
             {
                 // Never echo unexpected arguments: they might be a password.
-                throw new UsageException($"Usage: agent-secrets {command} <file>" + (importing ? " [--force]" : "") + ". Passwords are accepted only at the hidden terminal prompt.");
+                throw new UsageException(usage + ". Passwords are accepted only at the hidden terminal prompt.");
             }
         }
 
         if (path is null)
         {
-            throw new UsageException($"Usage: agent-secrets {command} <file>" + (importing ? " [--force]" : ""));
+            throw new UsageException(usage);
         }
 
         return Path.GetFullPath(path, context.WorkingDirectory);
